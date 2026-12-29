@@ -60,3 +60,8 @@ dialog input[type=checkbox]{display:inline;width:auto;margin-right:8px}
 .emptySearch button{margin:3px}
 [data-item][hidden]{display:none}
 .emptySearch+.grid{margin-top:4px}
+.password{margin:16px 0;border-block:1px solid #e7e5da;padding:14px 0}
+.password summary{font-weight:600;color:#37583f}
+#cloud button[data-task=forgot]{border:0;padding:10px 0;color:#37583f;text-decoration:underline}
+#cloud [role=status]:empty{display:none}
+#cloud [role=status]{margin-top:12px}
