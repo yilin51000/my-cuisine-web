@@ -19,7 +19,7 @@ function render(){
  if(typeof window!=='undefined'){
  clearTimeout(deadlineTimer)
  const midnight=new Date();midnight.setHours(24,0,0,0)
- deadlineTimer=setTimeout(render,Math.min(midnight.getTime(),!closed()&&meal.until?Date.parse(meal.until):Infinity)-Date.now()+100)
+ deadlineTimer=setTimeout(render,Math.min(midnight.getTime(),!closed()?deadline():Infinity)-Date.now()+100)
  }
  if(!shared)page=4
  rememberList()

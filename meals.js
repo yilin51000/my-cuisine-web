@@ -14,7 +14,57 @@ function mealName(kind){return kind==='lunch'?t('Lunch','午餐'):t('Dinner','�
 function cooks(){return meal.chefs||[meal.chef]}
 function chef(){return cooks().includes(state.user)}
 function chefNames(){return cooks().map(i=>people[i]).join(' · ')}
-function closed(){return !!meal.published||state.slot.split('|')[0]<date()||!!meal.until&&Date.now()>=Date.parse(meal.until)}
+function localInput(ms){
+ const d=new Date(ms)
+ return new Date(ms-d.getTimezoneOffset()*60000).toISOString().slice(0,16)
+}
+// Resolve a kitchen wall time for a meal that has no database row yet.
+// At a DST transition PostgreSQL prefers the later instant.
+function dailyInstant(slot,prefs){
+ const [day,kind]=slot.split('|')
+ const wall=Date.parse(day+'T'+(prefs[kind]||'00:00')+'Z')+(prefs[kind]?0:86400000)
+ const fmt=new Intl.DateTimeFormat('en-CA',{timeZone:prefs.zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+ const candidates=[-1,1].map(delta=>{
+  const sample=wall+delta*86400000
+  const p=Object.fromEntries(fmt.formatToParts(sample).map(x=>[x.type,x.value]))
+  const ms=wall+sample-Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute)
+  return {ms,valid:fmt.format(ms)===new Intl.DateTimeFormat('en-CA',{timeZone:'UTC',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(wall)}
+ })
+ const valid=candidates.filter(x=>x.valid)
+ return Math.max(...(valid.length?valid:candidates).map(x=>x.ms))
+}
+function deadline(){
+ if(meal.instant)return meal.instant
+ if(meal.until)return Date.parse(meal.until)
+ if(!shared?.schedule?.zone)return Infinity
+ return meal.autoTime??=dailyInstant(state.slot,shared.schedule)
+}
+function closed(){
+ return !!meal.published||Date.now()>=deadline()||(!shared?.schedule?.zone&&state.slot.split('|')[0]<date())
+}
+function closingLabel(){
+ if(closed())return t('Orders closed','点菜已截止')
+ if(!Number.isFinite(deadline()))return t('Orders open · No deadline','点菜中 · 未设截止时间')
+ return t('Order by ','截止时间 ')+localInput(deadline()).replace('T',' ')+t(' (local)','（当地时间）')
+}
+function dailySettings(){
+ if(!isOwner())return
+ const d=$('dialog'),prefs=shared.schedule||{}
+ const zone=prefs.zone||Intl.DateTimeFormat().resolvedOptions().timeZone
+ d.innerHTML=`<form><h2>${t('Daily order deadlines','每日点菜截止时间')}</h2>
+ <p>${t('Applies to today and future meals, including weekends. Published menus and custom deadlines stay unchanged.','适用于今天及以后的每一天，包括周末。已发布菜单和单次自定义截止时间不受影响。')}</p>
+ <b>${t('Kitchen time zone','厨房时区')} · ${esc(zone)}</b>
+ ${['lunch','dinner'].map(k=>`<label>${mealName(k)}<input type="time" name="${k}" value="${esc(prefs[k]||'')}"></label>`).join('')}
+ <p>${t('Leave a time blank to accept orders until the end of the meal day.','留空则可点菜至用餐日结束。')}</p>
+ <button class="primary">${t('Save daily schedule','保存每日设置')}</button>
+ <button type="button" onclick="this.closest('dialog').close()">${t('Cancel','取消')}</button></form>`
+ d.querySelector('form').onsubmit=async e=>{
+  e.preventDefault()
+  const values=Object.fromEntries(new FormData(e.target))
+  if(await syncKitchen('schedule',{...values,zone}))d.close()
+ }
+ if(!d.open)d.showModal()
+}
 function schedule(){
  const [when,kind]=state.slot.split('|')
  const history=Object.entries(state.meals).filter(([k,m])=>k!==state.slot&&(Object.values(m.carts||{}).some(c=>c.length)||m.title||m.ideas.length||m.until||m.chef||m.rows.some(r=>r?.votes?.length||r?.status)))
@@ -22,18 +72,22 @@ function schedule(){
  <input aria-label="Meal date" type="date" value="${when}" onchange="switchMeal(this.value,'${kind}')">
  ${['lunch','dinner'].map(k=>`<button class="${kind===k?'primary':''}" onclick="switchMeal('${when}','${k}')">${mealName(k)}</button>`).join('')}
  ${history.length?`<select aria-label="Plans" onchange="switchMeal(...this.value.split('|'))"><option value="">${t('Other plans','其他计划')}</option>${history.map(([k,m])=>`<option value="${k}">${k.split('|')[0]} · ${mealName(k.split('|')[1])} ${esc(m.title)}</option>`).join('')}</select>`:''}
- </div>${!meal.published&&(chef()||isOwner())?`<button onclick="settings()">${t('Meal settings','用餐设置')}</button>`:''}</div>
- <div class="row" style="margin-top:12px"><b>${esc(meal.title)} ${t('Chef','主厨')} · ${chefNames()}</b><small>${closed()?t('Orders closed','点菜已截止'):meal.until?t('Order by ','截止时间 ')+meal.until.replace('T',' '):t('Orders open · No deadline','点菜中 · 未设截止时间')}</small></div></section>`
+ </div>${(!meal.published&&chef()||isOwner())?`<button onclick="settings()">${t('Meal settings','用餐设置')}</button>`:''}</div>
+ <div class="row" style="margin-top:12px"><b>${esc(meal.title)} ${t('Chef','主厨')} · ${chefNames()}</b><small>${closingLabel()}</small></div></section>`
 }
 function settings(){
  if(!chef()&&!isOwner())return
+ if(meal.published)return dailySettings()
  const d=$('dialog')
+ const endOfDay=shared?.schedule?.zone?localInput(dailyInstant(state.slot,{zone:shared.schedule.zone})-60000):state.slot.split('|')[0]+'T23:59'
  d.innerHTML=`<form><h2>${t('Meal settings','用餐设置')}</h2>
+ ${shared&&isOwner()?`<button type="button" class="yes" onclick="dailySettings()">${t('Daily order deadlines','每日点菜截止时间')} ›</button>`:''}
+ <h3>${state.slot.split('|')[0]} · ${mealName(state.slot.split('|')[1])}</h3>
  <label>${t('Occasion (optional)','聚会名称（选填）')}<input name="title" maxlength="60" value="${esc(meal.title)}"></label>
  <fieldset><legend>${t('Chefs · choose one or more','主厨 · 可多选')}</legend>
  ${people.map((p,i)=>`<label><input type="checkbox" name="cook" value="${i}" ${cooks().includes(i)?'checked':''} ${isOwner()?'':'disabled'}> ${p}</label>`).join('')}</fieldset>
- <label>${t('Ordering closes (local time)','点菜截止（本地时间）')}<input type="datetime-local" name="until" max="${state.slot.split('|')[0]}T23:59" value="${meal.until}"></label>
- <p>${t('Clear the date to remove the deadline.','清空日期可取消截止时间。')}</p>
+ <label><input name="daily" type="checkbox" ${meal.daily===false?'':'checked'} onchange="this.form.elements.until.disabled=this.checked"> ${t('Use daily schedule','使用每日设置')}</label>
+ <label>${t('One-time deadline (local time)','单次截止时间（当地时间）')}<input required type="datetime-local" name="until" max="${endOfDay}" ${meal.daily===false?'':'disabled'} value="${Number.isFinite(deadline())&&localInput(deadline())<endOfDay?localInput(deadline()):endOfDay}"></label>
  <button class="primary">${t('Save','保存')}</button> <button type="button" onclick="this.closest('dialog').close()">${t('Cancel','取消')}</button></form>`
  d.querySelector('form').onsubmit=e=>{
  e.preventDefault()
@@ -41,9 +95,10 @@ function settings(){
  if(shared){
  const chefs=isOwner()?f.getAll('cook').map(i=>shared.members[+i].id):undefined
  if(chefs&&!chefs.length)return alert(t('Select at least one chef.','请至少选择一位主厨。'))
- const until=new Date(f.get('until')||state.slot.split('|')[0]+'T23:59:59').toISOString()
+ const daily=f.has('daily')
+ const until=daily?undefined:new Date(f.get('until')).toISOString()
  d.close()
- return syncKitchen('settings',{chefs,until,title:f.get('title').trim()})
+ return syncKitchen('settings',{chefs,daily,until,title:f.get('title').trim()})
  }
  meal.title=f.get('title').trim();meal.until=f.get('until')
  if(!state.user)meal.chef=+f.get('cook')
