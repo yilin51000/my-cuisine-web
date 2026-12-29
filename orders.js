@@ -76,3 +76,104 @@ function approvedMenu(all){
  <small>MyCuisine · ${t('Chef','主厨')} ${chefNames()}</small></section>`}
  ${chef()&&shopping.length?`<section class="line shop"><h2>${t('Shopping list','补货清单')}</h2><p>${t('Totals for approved dishes','已确认菜品合计缺少')}</p>${shopping.map(pair=>`<div>${gapText([pair])}</div>`).join('')}<details><summary>${t('By dish · before combining','单道菜缺少的食材')}</summary>${agreed.filter(r=>r.need).map(r=>`<p>${name(r)} · ${gapText(gaps([r]))||t('Enough on its own','单独制作足够')}</p>`).join('')}</details></section>`:''}`
 }
+
+// All lists contain stable recipe indexes. Never sort the recipe book itself.
+function householdOrder(){
+ return [...new Set([...(shared?.menuOrder||[]),...recipes.keys()])].filter(i=>recipes[i]&&!recipes[i].deleted)
+}
+function pastRequests(){
+ const totals=recipes.map(()=>0)
+ const today=date()
+ for(const [slot,m] of Object.entries(state.meals)){
+  if(slot.slice(0,10)>=today||slot===state.slot)continue
+  m.rows.forEach((row,i)=>{if(row)totals[i]+=row.votes?.length||0})
+ }
+ return totals
+}
+function menuIndexes(){
+ const order=householdOrder().filter(i=>recipes[i].active)
+ const mode=shared?.menuSort
+ if(mode==='recent')return order.sort((a,b)=>b-a)
+ if(mode==='quick')return order.sort((a,b)=>recipes[a].time-recipes[b].time)
+ if(mode==='favorites'){
+  const totals=pastRequests()
+  return order.sort((a,b)=>totals[b]-totals[a])
+ }
+ if(mode==='requests'){
+  // Keep the list steady while requests arrive. Refresh updates the ranking.
+  if(shared.ranking?.slot!==state.slot)shared.ranking={slot:state.slot,counts:recipes.map(r=>r.votes.length)}
+  const counts=shared.ranking.counts
+  return order.sort((a,b)=>(counts[b]||0)-(counts[a]||0))
+ }
+ const pins=new Set(meal.pins||[])
+ return [...order.filter(i=>pins.has(i)),...order.filter(i=>!pins.has(i))]
+}
+function menuControls(){
+ const choices=[
+  ['recommended','Recommended','推荐'],['requests','Most requested','本餐点菜人数'],
+  ['favorites','Family favorites','家庭最爱'],['recent','Recently added','最近添加'],['quick','Quick meals','烹饪时间最短']
+ ]
+ const mode=shared.menuSort||'recommended'
+ return `<div class="menuTools tools"><label>${t('My sort','我的排序')}
+ <select onchange="syncKitchen('sort',{mode:this.value})">${choices.map(([id,en,cn])=>`<option value="${id}" ${mode===id?'selected':''}>${t(en,cn)}</option>`).join('')}</select></label>
+ ${isOwner()?`<button onclick="manageMenu(false)">${t('Arrange menu','调整顺序')}</button>`:''}
+ ${chef()&&!meal.published?`<button class="yes" onclick="manageMenu(true)">★ ${t('Pin dishes','置顶推荐')}</button>`:''}</div>
+ ${mode==='requests'?`<small>${t('Ranked by requests for this meal. Tap Refresh to update the order.','按本餐点菜人数排序，点击刷新更新排名。')}</small>`:mode==='favorites'?`<small>${t('Ranked by requests from past days.','按过去的点菜次数排序。')}</small>`:''}`
+}
+function manageMenu(pinning){
+ if(pinning?(!chef()||meal.published):!isOwner())return
+ const dialog=$('dialog'),slot=state.slot
+ const previous=pinning?meal.pins||[]:shared.menuOrder||[]
+ const ids=householdOrder().filter(i=>!pinning||recipes[i].active)
+ const [day,kind]=slot.split('|')
+ dialog.innerHTML=`<form class="arranger">
+ <h2>${pinning?t('Chef’s recommendations','主厨推荐'):t('Default menu order','默认菜单顺序')}</h2>
+ <p>${pinning?day+' · '+mealName(kind)+' · '+t('Checked dishes appear first in Recommended for this meal.','勾选的菜品将置顶于本餐推荐列表。'):t('Drag the handles or use arrows. This sets the family order below chef picks.','拖动手柄或点击箭头调整全家默认顺序，主厨推荐优先。')}</p>
+ <div class="dishList">${ids.map(i=>`<div data-dish="${i}">
+ ${pinning?`<label><input type="checkbox" value="${i}" ${previous.includes(i)?'checked':''}>${name(recipes[i])}</label>`:
+ `<span class="grip" aria-hidden="true">⠿</span><span>${name(recipes[i])}${recipes[i].active?'':' · '+t('Inactive','已停用')}</span>
+ <button type="button" data-step="-1" aria-label="${t('Move up','上移')} ${name(recipes[i])}">↑</button>
+ <button type="button" data-step="1" aria-label="${t('Move down','下移')} ${name(recipes[i])}">↓</button>`}
+ </div>`).join('')||t('No dishes available.','暂无可用菜品。')}</div>
+ <div class="tools"><button class="primary" ${ids.length?'':'disabled'}>${t('Save','保存')}</button>
+ <button type="button" onclick="this.closest('dialog').close()">${t('Cancel','取消')}</button></div></form>`
+ const list=dialog.querySelector('.dishList')
+ if(!pinning)enableReorder(list)
+ dialog.querySelector('form').onsubmit=async e=>{
+  e.preventDefault()
+  if(slot!==state.slot)return dialog.close()
+  const picks=pinning?[...list.querySelectorAll('input:checked')].map(x=>+x.value):[...list.children].map(x=>+x.dataset.dish)
+  if(await syncKitchen(pinning?'pins':'arrange',{ids:picks,previous,rev:shared.rev}))dialog.close()
+ }
+ dialog.showModal()
+}
+function enableReorder(list){
+ list.onclick=e=>{
+  const step=Number(e.target.dataset.step)
+  if(!step)return
+  const row=e.target.closest('[data-dish]')
+  if(step<0)row.previousElementSibling?.before(row)
+  else row.nextElementSibling?.after(row)
+  e.target.focus({preventScroll:true})
+  row.scrollIntoView({block:'nearest'})
+ }
+ let drag
+ list.onpointerdown=e=>{
+  if(!e.target.matches('.grip')||drag)return
+  list.setPointerCapture(e.pointerId)
+  drag=e.target.parentElement
+  drag.classList.add('moving')
+ }
+ list.onpointermove=e=>{
+  if(!drag||!list.hasPointerCapture(e.pointerId))return
+  const bounds=list.getBoundingClientRect()
+  if(e.clientY<bounds.top+28)list.scrollTop-=12
+  if(e.clientY>bounds.bottom-28)list.scrollTop+=12
+  const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-dish]')
+  if(!target||target===drag||!list.contains(target))return
+  const rect=target.getBoundingClientRect()
+  if(e.clientY<rect.top+rect.height/2)target.before(drag)
+  else target.after(drag)
+ }
+ list.onlostpointercapture=()=>{drag?.classList.remove('moving');drag=null}
+}

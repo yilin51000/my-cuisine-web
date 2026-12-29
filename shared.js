@@ -30,6 +30,9 @@ const decisions=['pending','approved','declined','alternative']
 function applyKitchen(data){
  const idx=id=>data.people.findIndex(x=>x.id===id)
  const lastMeals=state.meals
+ if(shared.menuSort!==data.menuSort)shared.ranking=null
+ shared.menuOrder=data.menuOrder||[]
+ shared.menuSort=data.menuSort
  shared.schedule=data.schedule
  shared.members=data.people
  shared.rev=data.rev
@@ -43,7 +46,7 @@ function applyKitchen(data){
   const timestamp=new Date(m.until)
   const until=new Date(+timestamp-timestamp.getTimezoneOffset()*60000).toISOString().slice(0,16)
   const old=lastMeals[m.slot]
-  const next={...fresh(),daily:m.daily,instant:+timestamp,chef:idx(m.chef),chefs:m.chefs?.map(idx),until,title:m.title||'',published:m.published,theme:m.published?m.theme:old?.theme||0}
+  const next={...fresh(),pins:m.pins||[],daily:m.daily,instant:+timestamp,chef:idx(m.chef),chefs:m.chefs?.map(idx),until,title:m.title||'',published:m.published,theme:m.published?m.theme:old?.theme||0}
   for(const r of m.requests){
    const row={id:r.id,votes:r.votes.map(idx),status:decisions.indexOf(r.decision),alt:r.alternative===null?undefined:Number(r.alternative),reason:r.note}
    if(r.recipe_index===null)next.ideas.push({...row,en:r.dish,cn:r.dish,by:idx(r.author_id),out:r.takeout})
@@ -67,6 +70,7 @@ async function syncKitchen(op='read',args={},force=false){
  if(!s)return false
  if(!s.last&&op!=='read')return false
  if(s.writing){if(op!=='read')alert(t('Saving, please retry.','保存中，请稍后再试。'));return false}
+ if(force||op==='sort')s.ranking=null
  const write=op!=='read'
  if(write){s.writing=true;document.querySelector('main').inert=true}
  const token=s.token=Symbol()

@@ -65,3 +65,17 @@ dialog input[type=checkbox]{display:inline;width:auto;margin-right:8px}
 #cloud button[data-task=forgot]{border:0;padding:10px 0;color:#37583f;text-decoration:underline}
 #cloud [role=status]:empty{display:none}
 #cloud [role=status]{margin-top:12px}
+.menuTools{margin-top:12px;gap:7px}
+.menuTools label{display:flex;align-items:center;gap:7px;margin:0 auto 0 0;font-size:14px;color:#526650}
+.menuTools select{margin:0;width:auto;font-size:16px}
+.chefPick{display:block;color:#96500f;font-weight:650;margin-bottom:4px}
+.arranger h2{margin-top:0}
+.dishList{overflow:auto;max-height:48vh;max-height:48dvh;overscroll-behavior:contain;margin-bottom:16px}
+.dishList>div{display:flex;align-items:center;gap:5px;padding:6px 0;border-top:1px solid #ebe6df}
+.dishList label,.dishList span:nth-child(2){flex:1;overflow-wrap:anywhere;min-width:0}
+.dishList label{margin:0;padding:10px 4px;cursor:pointer}
+.dishList input{accent-color:#37583f}
+.dishList button,.grip{width:40px;height:42px;display:grid;place-items:center;padding:0;font-size:19px}
+.dishList>div:first-child [data-step="-1"],.dishList>div:last-child [data-step="1"]{visibility:hidden}
+.grip{touch-action:none;cursor:grab;color:#687562;user-select:none;-webkit-user-select:none}
+.moving{background:#edf4e9}
