@@ -92,7 +92,7 @@ function pastRequests(){
 }
 function menuIndexes(){
  const order=householdOrder().filter(i=>recipes[i].active)
- const mode=shared?.menuSort
+ const mode=shared?.menuSort||(shared?'requests':'recommended')
  if(mode==='recent')return order.sort((a,b)=>b-a)
  if(mode==='quick')return order.sort((a,b)=>recipes[a].time-recipes[b].time)
  if(mode==='favorites'){
@@ -110,10 +110,10 @@ function menuIndexes(){
 }
 function menuControls(){
  const choices=[
-  ['recommended','Recommended','推荐'],['requests','Most requested','本餐点菜人数'],
+  ['requests','Most requested','本餐点菜人数'],['recommended','Recommended','推荐'],
   ['favorites','Family favorites','家庭最爱'],['recent','Recently added','最近添加'],['quick','Quick meals','烹饪时间最短']
  ]
- const mode=shared.menuSort||'recommended'
+ const mode=shared.menuSort||'requests'
  return `<div class="menuTools tools"><label>${t('My sort','我的排序')}
  <select onchange="syncKitchen('sort',{mode:this.value})">${choices.map(([id,en,cn])=>`<option value="${id}" ${mode===id?'selected':''}>${t(en,cn)}</option>`).join('')}</select></label>
  ${isOwner()?`<button onclick="manageMenu(false)">${t('Arrange menu','调整顺序')}</button>`:''}

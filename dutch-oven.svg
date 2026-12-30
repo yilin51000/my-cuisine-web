@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>MyCuisine orange Dutch oven</title>
+  <defs>
+    <linearGradient id="enamel" x2="0" y2="1">
+      <stop stop-color="#ff9061"/>
+      <stop offset="1" stop-color="#ed572f"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#cc4526" stroke-width="2" stroke-linejoin="round" fill="url(#enamel)">
+    <path d="M10 27h44l-3 19c-1 8-37 8-38 0Z"/>
+    <path d="M11 29H5q-4 0-2 4t9 3m41-7h6q4 0 2 4t-9 3" fill="none" stroke-width="4"/>
+    <ellipse cx="32" cy="26" rx="23" ry="5" stroke="#fff6e7"/>
+    <path d="M10 25q2-8 22-8t22 8q-22 7-44 0Z"/>
+    <path d="M29 18v-3q-5-5 3-5t3 5v3Z"/>
+  </g>
+  <path d="M18 23q4-3 10-3m-10 15 1 8m11-30h4" stroke="#ffead1" stroke-width="2.3" fill="none" stroke-linecap="round"/>
+</svg>
